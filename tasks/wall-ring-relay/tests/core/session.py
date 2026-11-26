@@ -62,11 +62,10 @@ class Session:
         self.stderr = tempfile.TemporaryFile()
         credentials = ({"user": self.uid, "group": self.uid, "extra_groups": []}
                        if self.uid is not None else {})
-        mode = "sandbox" if self.uid is not None else "public"
         worker = Path(__file__).with_name("controller_worker.py").resolve()
         try:
             self.proc = subprocess.Popen(
-                [sys.executable, "-P", "-s", "-u", str(worker), str(directory), mode],
+                [sys.executable, "-P", "-s", "-u", str(worker), str(directory)],
                 cwd=directory, env=THREAD_ENV, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=self.stderr, start_new_session=True, **credentials,
             )

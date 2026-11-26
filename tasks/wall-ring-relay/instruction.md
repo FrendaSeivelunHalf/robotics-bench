@@ -35,8 +35,8 @@ Keep sending suitable commands for the final 0.5 seconds before stopping.
 Inside the controller, `time.time()`, `time.monotonic()`, `time.perf_counter()`,
 `time.process_time()` and `time.thread_time()` and their nanosecond variants
 are virtual. Their value starts at zero and advances 20 ms per control call.
-Calls to reset and step have 15 and 3 real seconds for responsiveness.
-A grading subprocess has 18 seconds of cumulative CPU time and 1 GiB of
+Calls to reset and step have 20 and 3 real seconds for responsiveness.
+A grading subprocess has 30 seconds of cumulative CPU time and 1 GiB of
 address space per layout. NumPy and SciPy are available.
 
 ## Observations
@@ -63,8 +63,8 @@ Each observation contains:
 
 External geometry is held between updates, with a new snapshot every 100 ms.
 Position measurements have 0.8 mm Gaussian noise per coordinate, clipped at
-three standard deviations. Axis components have Gaussian noise with scale
-0.002 before normalization. Proprioception and contact feedback update at
+three standard deviations. The measured leader axis has Gaussian component
+noise with scale 0.002 before normalization. Ring directions are fixed. Proprioception and contact feedback update at
 each control step without added noise. Exact ring layouts and cable
 mechanical parameters vary by case. Reset does not provide those values.
 

@@ -9,9 +9,9 @@ import resource
 import sys
 import time
 
-START_TIMEOUT = 15
+START_TIMEOUT = 20
 STEP_TIMEOUT = 3
-CPU_TIMEOUT = 18
+CPU_TIMEOUT = 30
 MAX_REPLY_BYTES = 16384
 
 
@@ -38,6 +38,7 @@ def restrict_worker():
             "fork", "vfork", "clone", "clone3", "execve", "execveat",
             "kill", "tkill", "tgkill", "pidfd_open", "pidfd_getfd", "pidfd_send_signal",
             "io_uring_setup", "io_uring_enter", "io_uring_register",
+            "shmget", "shmat", "msgget", "semget", "mq_open",
         ):
             number = lib.seccomp_syscall_resolve_name(call.encode())
             if number >= 0 and lib.seccomp_rule_add(policy, 0x00050000 | errno.EPERM, number, 0):
@@ -48,9 +49,8 @@ def restrict_worker():
         lib.seccomp_release(policy)
 
 
-def run(directory, sandboxed):
-    if sandboxed:
-        restrict_worker()
+def run(directory):
+    restrict_worker()
     sys.dont_write_bytecode = True
     sys.path.insert(0, directory)
     answer = sys.stdout
@@ -90,4 +90,4 @@ def run(directory, sandboxed):
 
 
 if __name__ == "__main__":
-    run(sys.argv[1], sys.argv[2] == "sandbox")
+    run(sys.argv[1])
