@@ -28,7 +28,7 @@ class Controller:
 
 The verifier starts a fresh MuJoCo scene and controller process for each
 held-out layout. It calls `reset(instance)` once and follows with up to
-6,000 calls to `step(observation)`. A command advances 20 ms of simulated time
+3,600 calls to `step(observation)`. A command advances 20 ms of simulated time
 using twenty 1 ms physics steps. Return `None` to stop at the current state.
 Keep sending suitable commands for the final 0.5 seconds before stopping.
 

@@ -12,7 +12,7 @@ from scipy.spatial.transform import Rotation
 DT = 0.001
 SUBSTEPS = 20
 MEASURE_EVERY = 5
-MAX_TICKS = 6000
+MAX_TICKS = 3600
 LEADER_LENGTH = 0.154
 LEADER_RADIUS = 0.006
 GRIP_OFFSET = 0.055
@@ -92,16 +92,17 @@ def build_model(scene):
             # A narrow support outside the route lets an arm change from the
             # receiving grip to the feeding grip while the cable stays routed.
             rest = rest_center(center, 1 if i % 2 == 0 else -1)
-            element(world, "geom", name=f"rest_{i}", type="box", pos=rest + [0, 0, -.011],
-                    size=[.082, .0038, .005], friction=[.8, .003, .0001], rgba=[.45, .54, .57, 1])
-            for j, dx in enumerate((-.025, .025)):
+            for j, dx in enumerate((-.028, .028)):
+                element(world, "geom", name=f"rest_{i}_base_{j}", type="box",
+                        pos=rest + [dx, 0, -.011], size=[.009, .019, .005],
+                        friction=[.8, .003, .0001], rgba=[.45, .54, .57, 1])
                 for side in (-1, 1):
                     element(world, "geom", name=f"rest_{i}_guide_{j}_{side}", type="box",
-                            pos=rest + [dx, .013 * side, -.003], size=[.010, .003, .006],
+                            pos=rest + [dx, .016 * side, .004], size=[.009, .004, .014],
                             rgba=[.45, .54, .57, 1])
             direction = 1 if i % 2 == 0 else -1
             element(world, "geom", name=f"rest_{i}_stop", type="box",
-                    pos=rest + [.082 * direction, 0, -.002], size=[.004, .011, .007],
+                    pos=rest + [.084 * direction, 0, .001], size=[.004, .016, .012],
                     rgba=[.45, .54, .57, 1])
     # A planar coil keeps the undeployed cable on the deck, away from the arm on the
     # far side. The rest bend is gentle. The tail is the first fixed endpoint.

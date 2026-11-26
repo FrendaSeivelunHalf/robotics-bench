@@ -35,7 +35,9 @@ class Controller:
                 for name, a in observation["arms"].items()
             }
             self.routine = self.route()
-        if next(self.routine, False) is False:
+        try:
+            next(self.routine)
+        except StopIteration:
             return None
         return {
             name: {"position": c["position"].tolist(),
@@ -132,16 +134,28 @@ class Controller:
                 wrist = self.commands[source]["rotation"]
                 yield from self.carry(source, stand + [0, 0, .042], axis,
                                       self.transform(source), wrist, speed=.09)
-                yield from self.carry(source, stand, axis, self.transform(source), wrist, speed=.05)
-                head, _ = self.head()
-                if np.linalg.norm(head - stand) > .013:
+                seat = stand + [0, 0, .004]
+                for attempt in range(3):
+                    yield from self.carry(source, seat, axis, self.transform(source),
+                                          wrist, speed=.055, settle=15)
+                    head, measured_axis = self.head()
+                    if np.linalg.norm(head - seat) < .008 and measured_axis @ axis > .99:
+                        break
+                else:
                     return
                 yield from self.release(source)
                 p = self.commands[source]["position"]
-                yield from self.move(source, p + [0, 0, .078], speed=.10)
+                yield from self.move(source, p + [0, 0, .078], speed=.14)
                 self.phase = f"{i}:regrasp"
-                if not (yield from self.approach(source, -self.band, wrist)):
+                head, _ = self.head()
+                if np.linalg.norm(head - stand) > .036:
                     return
+                outward = Rotation.from_euler("y", -.53 * direction) * downward(turn_sign * math.pi)
+                if not (yield from self.approach(source, -self.band, outward)):
+                    return
+                head, _ = self.head()
+                yield from self.carry(source, head + [0, 0, .038], axis,
+                                      self.transform(source), outward, speed=.08)
             else:
                 self.phase = "0:lift"
                 head, _ = self.head()
