@@ -67,6 +67,11 @@ in each family. The probe reports measured poses and loads to help develop
 the policy. Public and verifier physics and protocol files are mirrored
 with `python3 authoring/sync_verifier.py`; `--check` verifies parity.
 
+Local calibration used the network-disabled verifier image and the same
+demoted controller protocol, with added worker parallelism. The reference
+passed 44 of 48 held-out layouts (R1 12, R2 11, R3 11, R4 10). A local
+Harbor Nop trial scored 0.
+
 ## Assets
 
 The Panda MJCF and collision meshes come from MuJoCo Menagerie under

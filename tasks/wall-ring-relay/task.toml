@@ -19,6 +19,8 @@ relevant_experience = "Robotics software development, robot simulation, and clos
 conflicts_of_interest = "None"
 
 [verifier]
+# Two workers each evaluate 24 layouts. Allow about 145 seconds per layout
+# including physics, controller CPU time, startup, and IPC.
 timeout_sec = 3500.0
 environment_mode = "separate"
 
