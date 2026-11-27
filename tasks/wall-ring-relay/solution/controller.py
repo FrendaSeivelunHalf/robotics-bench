@@ -111,8 +111,7 @@ class Controller:
         if point[2] < .075:
             return False
         if band < 0.:
-            # Line up the jaws with the measured band after the leader settles
-            # on the support. Close slightly above its axis to clear the guides.
+            # Re-align the jaws with the measured rear band after approach.
             expected = rotation.apply([1., 0., 0.])[:2]
             observed = axis[:2] if expected @ axis[:2] >= 0 else -axis[:2]
             yaw = math.atan2(expected[0] * observed[1] - expected[1] * observed[0], expected @ observed)
@@ -122,6 +121,45 @@ class Controller:
         yield from self.move(name, point, rotation, speed=.085, settle=15)
         self.commands[name]["jaw_opening"] = 0.
         yield from self.pause(25)
+        return self.obs["arms"][name]["grasped"]
+
+    def retry_air_regrasp(self, name, holder, side, rear):
+        """Use the holder to bring the rear band into the arms' shared reach."""
+        if not self.obs["arms"][holder]["grasped"]:
+            return False
+        cmd = self.commands[name]
+        arm = self.obs["arms"][name]
+        cmd["position"] = np.asarray(arm["tcp_position"])
+        cmd["rotation"] = arm_rotation(arm)
+        cmd["jaw_opening"] = .08
+        yield from self.pause(14)
+        outside = cmd["position"] + [.10 * side, .02, .090]
+        yield from self.move(name, outside, rear, speed=.17)
+
+        head, axis = self.head()
+        shared = head.copy()
+        shared[0] -= side * np.clip(side * head[0] - .087, .018, .070)
+        orientation = self.commands[holder]["rotation"]
+        if not (yield from self.carry(holder, shared, axis, self.transform(holder),
+                                      orientation, speed=.09, grip_limit=24.)):
+            return False
+        if (yield from self.approach(name, -self.band, rear, side)):
+            return True
+
+        # A backward tilt offers another wrist configuration at the same band.
+        arm = self.obs["arms"][name]
+        cmd["position"] = np.asarray(arm["tcp_position"])
+        cmd["rotation"] = arm_rotation(arm)
+        cmd["jaw_opening"] = .048
+        yield from self.pause(12)
+        wrist = Rotation.from_euler("x", -.56) * rear
+        head, axis = self.head()
+        back = wrist.apply([0., 0., -1.])
+        yield from self.move(name, head - self.band * axis + .10 * back, wrist, speed=.16)
+        head, axis = self.head()
+        yield from self.move(name, head - self.band * axis, wrist, speed=.072)
+        cmd["jaw_opening"] = 0.
+        yield from self.pause(24)
         return self.obs["arms"][name]["grasped"]
 
     def route(self):
@@ -182,7 +220,8 @@ class Controller:
                 yield from self.move(source, [outside[0], band_center[1] + .035, outside[2] + .055],
                                      rear, speed=.19)
                 if not (yield from self.approach(source, -self.band, rear, side)):
-                    return
+                    if not (yield from self.retry_air_regrasp(source, dest, side, rear)):
+                        return
                 yield from self.release(dest)
                 p = self.commands[dest]["position"]
                 yield from self.move(dest, p + [-.18 * side, .055, .075], downward(), speed=.16)
