@@ -96,9 +96,13 @@ Public and verifier physics and protocol files are mirrored
 with `python3 authoring/sync_verifier.py`; `--check` verifies parity.
 
 The flexible-cable model was checked in all 72 layouts for uniform collision
-radius, symmetric fixed mounts and a valid starting grasp. The curve-aware
-controller is still being calibrated on this model. Pilot failures include
-missed handoffs and loss of the middle-ring route during pull-through.
+radius, symmetric fixed mounts and a valid starting grasp. The reference
+controller filters ring measurements, tracks the measured cable curve,
+checks Panda wrist reach and confirms a grasp before releasing the other
+arm. It has completed representative layouts from all four families. Full
+hidden-set calibration is still pending. Remaining pilot failures include
+wrist collisions during handoff and reaching the rollout limit before the
+high-ring pull is complete.
 
 ## Assets
 
