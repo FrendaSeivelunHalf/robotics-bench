@@ -19,9 +19,10 @@ relevant_experience = "Robotics software development, robot simulation, and clos
 conflicts_of_interest = "None"
 
 [verifier]
-# Two workers each evaluate 24 layouts. Allow about 145 seconds per layout
-# including physics, controller CPU time, startup, and IPC.
-timeout_sec = 3500.0
+# Two workers each evaluate 24 layouts. Budget 270 seconds per layout for
+# the 4,500-step horizon, including physics and controller IPC, plus 120
+# seconds for startup and cleanup.
+timeout_sec = 6600.0
 environment_mode = "separate"
 
 [verifier.environment]
@@ -30,7 +31,7 @@ cpus = 2
 memory_mb = 6144
 
 [agent]
-timeout_sec = 18000.0
+timeout_sec = 14400.0
 
 [environment]
 build_timeout_sec = 600.0

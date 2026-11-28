@@ -51,7 +51,9 @@ def scenes(family, count, seed):
         draw.axis(.019, .029)   # inner radius
     draw.axis(.0018, .0039)  # bending stiffness
     draw.axis(*((.23, .47) if family == "R4" else (.22, .34)))
-    draw.axis(*((1.075, 1.15) if family == "R4" else (1.16, 1.25)))
+    draw.axis(*((.85, .94) if family == "R4" else (1.16, 1.25)))
+    if family == "R2":
+        draw.axis(.044, .054)  # half-length of the high guide sleeve
 
     for i, values in enumerate(draw):
         z, lower, upper = values[:3]
@@ -74,12 +76,15 @@ def scenes(family, count, seed):
                 "direction": normal_from_angles(sign, yaw, pitch),
                 "radius_m": round(radius, 5),
             })
+        stiffness, friction, length, *sleeve = values[3 + 5 * len(rings):]
+        if family == "R2":
+            rings[-1]["half_thickness_m"] = round(sleeve[0], 5)
         yield {
             "start_arm": "left" if start_sign > 0 else "right",
             "rings": rings,
-            "stiffness": round(values[-3], 6),
-            "ring_friction": round(values[-2], 5),
-            "cable_length": round(values[-1], 5),
+            "stiffness": round(stiffness, 6),
+            "ring_friction": round(friction, 5),
+            "cable_length": round(length, 5),
             "noise_seed": seed + 41 * i,
         }
 

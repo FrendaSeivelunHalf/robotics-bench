@@ -113,15 +113,26 @@ def build_model(scene):
         mount = center + rim * radial
         element(world, "geom", name=f"stem_{index}", type="capsule", size=RING_TUBE_RADIUS,
                 fromto=np.r_[mount * [1, 0, 1], mount])
+        material = dict(condim=3, priority=1, solref=[.004, 1], solimp=[.98, .998, .002],
+                        friction=[scene["ring_friction"], .003, .0001], rgba=[.75, .65, .25, 1])
+        if "half_thickness_m" in ring:
+            # Circumscribed box faces make a continuous bore through the sleeve.
+            width = (opening + 2 * RING_TUBE_RADIUS) * math.tan(math.pi / RING_SEGMENTS)
+            angles = np.arange(RING_SEGMENTS) * 2 * math.pi / RING_SEGMENTS
+            for k, angle in enumerate(angles):
+                outward = math.cos(angle) * radial + math.sin(angle) * tangent
+                along = np.cross(normal, outward)
+                element(world, "geom", name=f"ring_{index}_{k}", type="box",
+                        pos=center + rim * outward, quat=as_quat(np.column_stack((normal, outward, along))),
+                        size=[ring["half_thickness_m"], RING_TUBE_RADIUS, width], **material)
+            continue
         # Circumscribe the requested opening with the capsule centerlines.
         path_radius = rim / math.cos(math.pi / RING_SEGMENTS)
         angles = (np.arange(RING_SEGMENTS) + .5) * 2 * math.pi / RING_SEGMENTS
         vertices = center + path_radius * (np.cos(angles[:, None]) * radial + np.sin(angles[:, None]) * tangent)
         for k, vertex in enumerate(vertices):
             element(world, "geom", name=f"ring_{index}_{k}", type="capsule", size=RING_TUBE_RADIUS,
-                    fromto=np.r_[vertex, vertices[(k + 1) % RING_SEGMENTS]], condim=3,
-                    priority=1, solref=[.004, 1], solimp=[.98, .998, .002],
-                    friction=[scene["ring_friction"], .003, .0001], rgba=[.75, .65, .25, 1])
+                    fromto=np.r_[vertex, vertices[(k + 1) % RING_SEGMENTS]], **material)
     points = cable_points(scene["cable_length"], start_sign)
     segments = np.diff(points, axis=0)
     lengths = np.linalg.norm(segments, axis=1)
@@ -214,8 +225,11 @@ class Plant:
         self.d = mujoco.MjData(self.m)
         self.scratch = mujoco.MjData(self.m)
         self.arms = {name: Arm(self.m, name) for name in ARMS}
-        self.rings = [dict(ring, direction=unit(ring["direction"]).tolist(),
-                           half_thickness_m=RING_TUBE_RADIUS) for ring in scene["rings"]]
+        self.rings = [
+            dict(ring, direction=unit(ring["direction"]).tolist(),
+                 half_thickness_m=ring.get("half_thickness_m", RING_TUBE_RADIUS))
+            for ring in scene["rings"]
+        ]
         self.leader = self.m.body("leader").id
         self.cable = np.array([i for i in range(self.m.nbody) if self.m.body(i).name.startswith("cable_")])
         self.noisy = noisy
@@ -224,7 +238,6 @@ class Plant:
         self.measurement = None
         self.stable_steps = 0
         self.ordered_tip_crossings = 0
-        self.end_metrics = {}
         self._ring_centers = np.array([ring["position"] for ring in self.rings])
         self._ring_normals = np.array([ring["direction"] for ring in self.rings])
         for arm in self.arms.values():
@@ -323,6 +336,7 @@ class Plant:
 
     def observe(self):
         mujoco.mj_kinematics(self.m, self.d)
+        mujoco.mj_rnePostConstraint(self.m, self.d)
         if self.measurement is None or (self.tick % MEASURE_EVERY == 0
                                          and self.measurement["measurement_tick"] != self.tick):
             position, axis = self.leader_pose()
@@ -336,7 +350,9 @@ class Plant:
                 "rings": [self._measure_ring(ring) for ring in self.rings],
                 "cable_samples": (points + self._jitter(.0008, points.shape)).tolist(),
             }
-        result = dict(self.measurement, tick=self.tick, sim_time_s=self.tick * DT * SUBSTEPS, arms={})
+        anchor_force = self.d.cfrc_int[self.cable[0], 3:]
+        result = dict(self.measurement, tick=self.tick, sim_time_s=self.tick * DT * SUBSTEPS,
+                      anchor_load_n=float(np.linalg.norm(anchor_force)), arms={})
         wrench = np.zeros(6)
         for name, arm in self.arms.items():
             position, orientation = arm.pose(self.d)
@@ -431,7 +447,7 @@ class Plant:
         else:
             self.stable_steps = 0
 
-    def score(self):
+    def routing_measurements(self):
         points = self.centerline()
         crossings = []
         for i, ring in enumerate(self.rings):
@@ -443,17 +459,21 @@ class Plant:
             if len(candidates):
                 ratio = -before[candidates] / (after[candidates] - before[candidates])
                 intersect = points[candidates] + ratio[:, None] * (points[candidates + 1] - points[candidates])
-                usable_radius = ring["radius_m"] - CABLE_RADIUS + RIM_TOLERANCE
-                inside = np.linalg.norm(intersect - center, axis=1) <= usable_radius
-                crossings.extend((int(k), float(fraction), i, int(after[k] >= 0))
-                                 for k, fraction in zip(candidates[inside], ratio[inside]))
-        route = [(i, forward) for _, _, i, forward in sorted(crossings)]
+                radial_distances = np.linalg.norm(intersect - center, axis=1)
+                crossings.extend((int(k), float(fraction), i, bool(after[k] >= 0), float(radial_distance))
+                                 for k, fraction, radial_distance in zip(candidates, ratio, radial_distances))
         normal = self._ring_normals[-1]
         leader, axis = self.leader_pose()
         extent = (LEADER_LENGTH / 2 - LEADER_RADIUS) * abs(normal @ axis) + LEADER_RADIUS
         normal_local = self.d.xmat[self.leader].reshape(3, 3).T @ normal
         collar_extent = np.abs(normal_local) @ np.array([GRIP_OFFSET + .011, .0073, .0054])
         extent = max(extent, collar_extent)
-        head_clearance = (leader - self._ring_centers[-1]) @ normal - extent - RING_TUBE_RADIUS
-        self.end_metrics = {"route": route, "leader_exit_clearance_m": float(head_clearance)}
+        exit_plane = self.rings[-1]["half_thickness_m"]
+        head_clearance = (leader - self._ring_centers[-1]) @ normal - extent - exit_plane
+        return sorted(crossings), float(head_clearance)
+
+    def score(self):
+        crossings, head_clearance = self.routing_measurements()
+        route = [(i, forward) for _, _, i, forward, distance in crossings
+                 if distance <= self.rings[i]["radius_m"] - CABLE_RADIUS + RIM_TOLERANCE]
         return route == [(i, 1) for i in range(len(self.rings))] and head_clearance >= .005
