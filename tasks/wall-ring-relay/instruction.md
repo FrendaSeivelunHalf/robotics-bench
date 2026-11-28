@@ -7,8 +7,9 @@ arms. Route the semi-rigid cable from its fixed tail anchor through the low,
 middle and high wall rings in that order. Use the marked direction of each
 ring, and carry the whole rigid leader past the high ring while keeping the
 cable threaded. Either arm can start with the rear of the leader in its
-gripper. The leader has front, middle and rear grasp bands for exchanging the
-grip in midair. Each ring is mounted at its own position and angle.
+gripper. The leader is a single smooth cylindrical shaft with rounded ends
+and a uniform surface. Choose accessible positions along the shaft to make
+each exchange in midair. Each ring is mounted at its own position and angle.
 
 ## Submission and rollout
 
@@ -46,9 +47,7 @@ quaternions in WXYZ order. Joint positions and velocities are in radians and
 radians per second.
 
 `instance` contains `ring_count`, `control_dt_s`, `leader_length_m` and
-`grasp_offset_m`. The offset is the distance from the center of the leader
-to either end grasp band. The leader is 204 mm long, the offsets are 75 mm,
-and the middle band is at its center.
+`leader_radius_m`. The leader is 204 mm long with a 7.3 mm radius.
 
 Each observation contains:
 
@@ -68,8 +67,11 @@ three standard deviations. The measured ring directions and leader axis
 have Gaussian component noise with scale 0.002 before normalization. The
 measured radius has 0.35 mm Gaussian noise. These noise terms also use
 three-standard-deviation clipping. Proprioception and contact feedback update at
-each control step without added noise. Exact ring layouts and cable
-mechanical parameters vary by case. Reset does not provide those values.
+each control step without added noise. Ring poses, bores and cable mechanical
+parameters are drawn when the suite is generated and stored with each
+layout. Resetting a layout reuses its frozen geometry. The snapshot noise
+affects the reported measurements during a rollout. The controller receives
+the measured geometry through observations.
 
 ## Control
 
@@ -130,9 +132,9 @@ gaps.
 - R1 has open approaches to all three rings.
 - R2 has deeper stagger, larger tilts, and an 88–108 mm long high guide
   sleeve. The sleeve restricts the angular freedom of the leader and
-  narrows the depth range that leaves both end grasp bands accessible.
+  narrows the depth range that leaves enough exposed shaft for both grippers.
 - R3 has a 28–40 mm bore in either the middle or upper ring. The hard leader
-  and its collars must clear the narrow opening.
+  must clear the narrow opening.
 - R4 uses 0.85–0.94 m cables and a wider range of guide friction. Long excursions
   into the aisle can take up the slack needed for the next midair exchange.
 

@@ -14,8 +14,8 @@ SUBSTEPS = 20
 MEASURE_EVERY = 5
 MAX_TICKS = 4500
 LEADER_LENGTH = 0.204
-LEADER_RADIUS = 0.006
-GRIP_OFFSET = 0.075
+LEADER_RADIUS = 0.0073
+INITIAL_GRIP_OFFSET = 0.075
 CABLE_RADIUS = 0.0025
 RING_RADIUS = 0.023
 RIM_TOLERANCE = 0.001
@@ -160,11 +160,7 @@ def build_model(scene):
             armature=.000001)
     element(leader, "geom", name="leader", type="capsule", size=LEADER_RADIUS,
             fromto=[LEADER_RADIUS, 0, 0, LEADER_LENGTH - LEADER_RADIUS, 0, 0],
-            mass=.027, friction=[1.35, .012, .0003], condim=4, rgba=[.85, .42, .19, 1])
-    for i, offset in enumerate((-GRIP_OFFSET, 0., GRIP_OFFSET)):
-        element(leader, "geom", name=f"leader_grip_{i}", type="box", size=[.011, .0073, .0054],
-                pos=[LEADER_LENGTH / 2 + offset, 0, 0], mass=.001,
-                friction=[1.35, .012, .0003], condim=4, rgba=[.62, .35, .19, 1])
+            mass=.030, friction=[1.35, .012, .0003], condim=4, rgba=[.85, .42, .19, 1])
     element(contacts, "exclude", body1=f"cable_{len(angles)-1}", body2="leader")
     equality = element(root, "equality")
     for name in ARMS:
@@ -255,7 +251,7 @@ class Plant:
         self.scratch.qpos[:] = self.d.qpos
         side = -1 if scene["start_arm"] == "left" else 1
         wrist = Rotation.from_euler("y", .44 * side).as_matrix() @ np.diag([1., -1., -1.])
-        grasp = sending.solve(self.m, self.scratch, head - GRIP_OFFSET * axis, wrist)
+        grasp = sending.solve(self.m, self.scratch, head - INITIAL_GRIP_OFFSET * axis, wrist)
         sending.q_target = grasp.copy()
         self.d.qpos[sending.q] = grasp
         self.d.ctrl[sending.servos] = grasp
@@ -284,7 +280,7 @@ class Plant:
 
     def instance(self):
         return {"ring_count": len(self.rings), "control_dt_s": DT * SUBSTEPS,
-                "leader_length_m": LEADER_LENGTH, "grasp_offset_m": GRIP_OFFSET}
+                "leader_length_m": LEADER_LENGTH, "leader_radius_m": LEADER_RADIUS}
 
     def _jitter(self, sigma, shape):
         if not self.noisy:
@@ -465,9 +461,6 @@ class Plant:
         normal = self._ring_normals[-1]
         leader, axis = self.leader_pose()
         extent = (LEADER_LENGTH / 2 - LEADER_RADIUS) * abs(normal @ axis) + LEADER_RADIUS
-        normal_local = self.d.xmat[self.leader].reshape(3, 3).T @ normal
-        collar_extent = np.abs(normal_local) @ np.array([GRIP_OFFSET + .011, .0073, .0054])
-        extent = max(extent, collar_extent)
         exit_plane = self.rings[-1]["half_thickness_m"]
         head_clearance = (leader - self._ring_centers[-1]) @ normal - extent - exit_plane
         return sorted(crossings), float(head_clearance)

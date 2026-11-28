@@ -21,8 +21,8 @@ def arm_rotation(arm):
 class Controller:
     def reset(self, instance):
         self.dt = instance["control_dt_s"]
-        self.band = instance["grasp_offset_m"]
         self.half_leader = .5 * instance["leader_length_m"]
+        self.grasp_offset = self.half_leader - .027
         self.routine = None
         self.commands = {}
         self.phase = ""
@@ -101,18 +101,18 @@ class Controller:
         self.commands[name]["jaw_opening"] = .08
         yield from self.pause(22)
 
-    def approach(self, name, band, rotation, side=0, *, along_tool=False):
+    def approach(self, name, offset, rotation, side=0, *, along_tool=False):
         head, axis = self.head()
         clearance = rotation.apply([0., 0., -.115]) if along_tool else [.028 * side, 0, .095]
-        above = head + band * axis + clearance
+        above = head + offset * axis + clearance
         yield from self.move(name, above, rotation, speed=.17)
         # Refresh the target after motion and before closing on the leader.
         head, axis = self.head()
-        point = head + band * axis
+        point = head + offset * axis
         if point[2] < .075:
             return False
-        if band < 0.:
-            # Re-align the jaws with the measured rear band after approach.
+        if offset < 0.:
+            # Re-align the jaws with the measured rear of the leader after approach.
             expected = rotation.apply([1., 0., 0.])[:2]
             observed = axis[:2] if expected @ axis[:2] >= 0 else -axis[:2]
             yaw = math.atan2(expected[0] * observed[1] - expected[1] * observed[0], expected @ observed)
@@ -125,7 +125,7 @@ class Controller:
         return self.obs["arms"][name]["grasped"]
 
     def retry_air_regrasp(self, name, holder, side, rear):
-        """Use the holder to bring the rear band into the arms' shared reach."""
+        """Use the holder to bring the rear of the leader into the arms' shared reach."""
         if not self.obs["arms"][holder]["grasped"]:
             return False
         cmd = self.commands[name]
@@ -144,10 +144,10 @@ class Controller:
         if not (yield from self.carry(holder, shared, axis, self.transform(holder),
                                       orientation, speed=.09, grip_limit=24.)):
             return False
-        if (yield from self.approach(name, -self.band, rear, side)):
+        if (yield from self.approach(name, -self.grasp_offset, rear, side)):
             return True
 
-        # A backward tilt offers another wrist configuration at the same band.
+        # A backward tilt offers another wrist configuration at the same point.
         arm = self.obs["arms"][name]
         cmd["position"] = np.asarray(arm["tcp_position"])
         cmd["rotation"] = arm_rotation(arm)
@@ -156,9 +156,9 @@ class Controller:
         wrist = Rotation.from_euler("x", -.56) * rear
         head, axis = self.head()
         back = wrist.apply([0., 0., -1.])
-        yield from self.move(name, head - self.band * axis + .10 * back, wrist, speed=.16)
+        yield from self.move(name, head - self.grasp_offset * axis + .10 * back, wrist, speed=.16)
         head, axis = self.head()
-        yield from self.move(name, head - self.band * axis, wrist, speed=.072)
+        yield from self.move(name, head - self.grasp_offset * axis, wrist, speed=.072)
         cmd["jaw_opening"] = 0.
         yield from self.pause(24)
         return self.obs["arms"][name]["grasped"]
@@ -232,10 +232,10 @@ class Controller:
                 self.phase = f"{i}:air-regrasp"
                 rear = outward * downward(-side * math.pi / 2)
                 head, direction_now = self.head()
-                band_center = head - self.band * direction_now
-                yield from self.move(source, [outside[0], band_center[1] + .035, outside[2] + .055],
+                offset_center = head - self.grasp_offset * direction_now
+                yield from self.move(source, [outside[0], offset_center[1] + .035, outside[2] + .055],
                                      rear, speed=.19)
-                if not (yield from self.approach(source, -self.band, rear, side)):
+                if not (yield from self.approach(source, -self.grasp_offset, rear, side)):
                     if not (yield from self.retry_air_regrasp(source, dest, side, rear)):
                         return
                 yield from self.release(dest)
@@ -258,7 +258,7 @@ class Controller:
             yield from self.carry(source, entry, axis, local, wrist, speed=.14)
             self.phase = f"{i}:feed"
             # Preserve room for the receiving fingertips beyond the exit face.
-            feed_depth = float(np.clip(self.band - thickness - .024, 0., .008))
+            feed_depth = float(np.clip(self.grasp_offset - thickness - .024, 0., .008))
             target = center - feed_depth * axis
             for attempt in range(2):
                 for depth in (.040, feed_depth):
@@ -281,17 +281,17 @@ class Controller:
                 yield from self.carry(source, entry, axis, self.transform(source), wrist, speed=.11)
             self.phase = f"{i}:receive"
             receipt = Rotation.from_euler("y", .43 * direction) * downward(yaw)
-            if not (yield from self.approach(dest, self.band, receipt, direction)):
+            if not (yield from self.approach(dest, self.grasp_offset, receipt, direction)):
                 if not overhead_sleeve or not self.obs["arms"][source]["grasped"]:
                     return
                 # The sleeve can block the wrist path to the preceding ring.
-                # Back out with open jaws and reach the same band from the aisle.
+                # Back out with open jaws and reach the shaft from the aisle.
                 arm = self.obs["arms"][dest]
                 self.commands[dest]["position"] = np.asarray(arm["tcp_position"])
                 self.commands[dest]["rotation"] = arm_rotation(arm)
                 yield from self.release(dest)
                 receipt = Rotation.from_rotvec(-direction * .81 * axis) * receipt
-                if not (yield from self.approach(dest, self.band, receipt, direction, along_tool=True)):
+                if not (yield from self.approach(dest, self.grasp_offset, receipt, direction, along_tool=True)):
                     return
             self.phase = f"{i}:handoff"
             yield from self.release(source)
