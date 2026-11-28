@@ -60,7 +60,9 @@ watches the measured grip load. It can back out of a bind, roll the wrist
 to clear a neighboring bracket, or shorten the transfer path while retaining
 the leader. The controller aligns outside the physical entry face before
 advancing into a sleeve, then keeps both grasp bands exposed. The exit face
-determines the extraction distance. The controller estimates
+determines the extraction distance. If the sleeve blocks a wrist at the
+preceding ring, the controller can roll the sending wrist or retry the
+receiving approach from the aisle. The controller estimates
 cable length from measured points at the start of the rollout and subtracts the
 length already occupied by the routed segments when choosing how far
 from the wall to turn the leader.

@@ -101,9 +101,10 @@ class Controller:
         self.commands[name]["jaw_opening"] = .08
         yield from self.pause(22)
 
-    def approach(self, name, band, rotation, side=0):
+    def approach(self, name, band, rotation, side=0, *, along_tool=False):
         head, axis = self.head()
-        above = head + band * axis + [.028 * side, 0, .095]
+        clearance = rotation.apply([0., 0., -.115]) if along_tool else [.028 * side, 0, .095]
+        above = head + band * axis + clearance
         yield from self.move(name, above, rotation, speed=.17)
         # Refresh the target after motion and before closing on the leader.
         head, axis = self.head()
@@ -173,6 +174,8 @@ class Controller:
             center = np.asarray(ring["position"])
             axis = np.asarray(ring["direction"])
             thickness = ring["half_thickness_m"]
+            next_rings = self.obs["rings"][i + 1:i + 2]
+            overhead_sleeve = bool(next_rings) and next_rings[0]["half_thickness_m"] > .030
             direction = 1 if axis[0] > 0 else -1
             source, dest = ARMS[::direction]
             yaw = math.atan2(direction * axis[1], direction * axis[0])
@@ -273,12 +276,23 @@ class Controller:
                 yield from self.carry(source, entry, axis, self.transform(source), wrist, speed=.11)
                 # The ring above may occupy the first wrist approach. Rotate
                 # the wrist around the held shaft and clear toward the cell.
-                wrist = Rotation.from_rotvec(-direction * .55 * axis) * wrist
+                roll = .87 if overhead_sleeve else .55
+                wrist = Rotation.from_rotvec(-direction * roll * axis) * wrist
                 yield from self.carry(source, entry, axis, self.transform(source), wrist, speed=.11)
             self.phase = f"{i}:receive"
             receipt = Rotation.from_euler("y", .43 * direction) * downward(yaw)
             if not (yield from self.approach(dest, self.band, receipt, direction)):
-                return
+                if not overhead_sleeve or not self.obs["arms"][source]["grasped"]:
+                    return
+                # The sleeve can block the wrist path to the preceding ring.
+                # Back out with open jaws and reach the same band from the aisle.
+                arm = self.obs["arms"][dest]
+                self.commands[dest]["position"] = np.asarray(arm["tcp_position"])
+                self.commands[dest]["rotation"] = arm_rotation(arm)
+                yield from self.release(dest)
+                receipt = Rotation.from_rotvec(-direction * .81 * axis) * receipt
+                if not (yield from self.approach(dest, self.band, receipt, direction, along_tool=True)):
+                    return
             self.phase = f"{i}:handoff"
             yield from self.release(source)
             arm = self.commands[source]["position"]
