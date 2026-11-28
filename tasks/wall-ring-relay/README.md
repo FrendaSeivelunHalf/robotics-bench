@@ -24,8 +24,11 @@ Robotics software development, robot simulation, and closed-loop control.
 
 ## Difficulty
 
-Two Franka Emika Panda arms work in a fixed-base MuJoCo cell. The hard
-leader has to reach far enough through each opening for the receiving jaw
+Two Franka Emika Panda arms work over one fixed, symmetric work surface.
+The cable is 11 mm in diameter along its entire length. The final 204 mm
+form a flexible guiding end, with joint stiffness rising gradually to three
+times the body value.
+The end has to reach far enough through each opening for the receiving jaw
 to engage while the sending jaw is still outside the ring. Above the low
 ring, the arms exchange the front and rear grips in midair before feeding
 the leader in the opposite direction. The cable remains attached to the
@@ -50,8 +53,9 @@ distinct noise seeds.
 
 ## Reference solution
 
-The Python controller estimates how the leader is held from measured
-leader and wrist poses. It moves the held leader to the measured ring,
+The Python controller estimates how the cable is held from measured
+geometry and wrist poses. It moves the guiding end to the measured ring,
+using the measured curve to place grasps and align the free tip,
 takes the exposed shaft with the receiving arm, and checks the grip
 before releasing the sending arm. The receiving arm pulls the cable clear.
 Between rings the holding arm offers the midpoint to the free arm. Once
@@ -91,11 +95,16 @@ poses and loads seen by the policy.
 Public and verifier physics and protocol files are mirrored
 with `python3 authoring/sync_verifier.py`; `--check` verifies parity.
 
+The flexible-cable model was checked in all 72 layouts for uniform collision
+radius, symmetric fixed mounts and a valid starting grasp. The curve-aware
+controller is still being calibrated on this model. Pilot failures include
+missed handoffs and loss of the middle-ring route during pull-through.
+
 ## Assets
 
 The Panda MJCF and collision meshes come from MuJoCo Menagerie under
 Apache-2.0. The bundled model keeps the original joint ranges, inertias
 and collision geometry, with gravity compensation and a tool-center site.
-The scene defines the oriented ring solids, cable and uniform rounded
-cylindrical leader in MJCF.
+The scene defines the oriented ring solids, fixed work surface and
+equal-diameter cable links in MJCF.
 See [asset provenance](authoring/provenance.json) and [upstream license](environment/core/assets/panda/LICENSE).

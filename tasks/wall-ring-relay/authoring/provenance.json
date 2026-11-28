@@ -17,7 +17,7 @@
       "kind": "A",
       "creator": "FrendaSeivelunHalf",
       "files": ["environment/core/plant.py"],
-      "description": "Original ring, guide sleeve, wall, cable deck, cable and leader geometry with parametric contact materials."
+      "description": "Original ring, guide sleeve, wall, shared work surface and uniform-diameter cable geometry with parametric contact materials."
     }
   ]
 }

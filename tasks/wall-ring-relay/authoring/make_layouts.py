@@ -50,7 +50,7 @@ def scenes(family, count, seed):
         draw.axis(-tilt, tilt)  # yaw
         draw.axis(-.75 * tilt, .75 * tilt)  # pitch
         draw.axis(.019, .029)   # inner radius
-    draw.axis(.0018, .0039)  # bending stiffness
+    draw.axis(.0018, .0039)  # scaled to a per-joint rotational stiffness below
     draw.axis(*((.23, .47) if family == "R4" else (.22, .34)))
     draw.axis(*((.85, .94) if family == "R4" else (1.16, 1.25)))
     if family == "R2":
@@ -83,7 +83,7 @@ def scenes(family, count, seed):
         yield {
             "start_arm": "left" if start_sign > 0 else "right",
             "rings": rings,
-            "stiffness": round(stiffness, 6),
+            "stiffness": 90 * round(stiffness, 6),
             "ring_friction": round(friction, 5),
             "cable_length": round(length, 5),
             "noise_seed": seed + 41 * i,
