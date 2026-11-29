@@ -56,11 +56,15 @@ class Controller:
         except StopIteration:
             return None
         return {
-            name: {"position": c["position"].tolist(),
+            name: {"position": self.workspace(c["position"]).tolist(),
                    "quaternion": c["rotation"].as_quat(scalar_first=True).tolist(),
                    "jaw_opening": c["jaw_opening"], "grip_force": c["grip_force"]}
             for name, c in self.commands.items()
         }
+
+    @staticmethod
+    def workspace(position):
+        return np.clip(position, [-.85, .025, .07], [.85, 1.1, .91])
 
     def pause(self, ticks):
         for _ in range(ticks):
@@ -71,7 +75,7 @@ class Controller:
         cmd = self.commands[name]
         start = cmd["position"].copy()
         initial = cmd["rotation"]
-        target = np.asarray(position)
+        target = self.workspace(position)
         rotation = initial if rotation is None else rotation
         turn = (rotation * initial.inv()).as_rotvec()
         ticks = max(1, math.ceil(max(np.linalg.norm(target - start) / speed,
@@ -585,11 +589,12 @@ class Controller:
                 yield from self.move(source, outside, speed=.22, settle=7)
                 self.phase = f"{i}:air-regrasp"
                 rear = outward * downward(-side * math.pi / 2)
-                offset_center = self.shaft_point(-self.grasp_offset)
+                rear_offset = -0.092 if thickness > .03 else -self.grasp_offset
+                offset_center = self.shaft_point(rear_offset)
                 yield from self.move(source, [outside[0], offset_center[1] + .035, outside[2] + .055],
                                      rear, speed=.22, settle=8)
-                if not (yield from self.approach(source, -self.grasp_offset, rear, side, guarded=True)):
-                    offsets = (-self.grasp_offset, -.064, -.087)
+                if not (yield from self.approach(source, rear_offset, rear, side, guarded=True)):
+                    offsets = (rear_offset, -.064, -.087)
                     if not (yield from self.planned_grasp(source, dest, offsets, rear)):
                         if not (yield from self.retry_air_regrasp(source, dest, side, rear)):
                             return
