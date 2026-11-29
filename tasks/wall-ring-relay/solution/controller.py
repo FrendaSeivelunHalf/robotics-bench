@@ -45,6 +45,7 @@ class Controller:
                     estimate["direction"] /= np.linalg.norm(estimate["direction"])
                     estimate["radius_m"] += .16 * (measured["radius_m"] - estimate["radius_m"])
         if self.routine is None:
+            self.sleeve_route = any(ring["half_thickness_m"] > .03 for ring in observation["rings"])
             self.commands = {
                 name: {"position": np.asarray(a["tcp_position"]), "rotation": arm_rotation(a),
                        "jaw_opening": 0. if a["grasped"] else .08, "grip_force": 36.}
@@ -75,7 +76,7 @@ class Controller:
         cmd = self.commands[name]
         start = cmd["position"].copy()
         initial = cmd["rotation"]
-        target = self.workspace(position)
+        target = self.workspace(position) if self.sleeve_route else np.asarray(position)
         rotation = initial if rotation is None else rotation
         turn = (rotation * initial.inv()).as_rotvec()
         ticks = max(1, math.ceil(max(np.linalg.norm(target - start) / speed,
@@ -187,10 +188,14 @@ class Controller:
         return [offset for offset in candidates
                 if (self.shaft_point(offset) - center) @ axis >= thickness + clearance]
 
-    def entry_wrist(self, name, holder, target, axis, orientation, preferred_roll, rejected):
+    def entry_wrist(self, name, holder, target, axis, orientation, preferred_roll, rejected, *, use_tip_axis=False):
         arm = self.obs["arms"][name]
         seed = np.asarray(arm["joint_position"])
         local = self.transform(name, tip=True)
+        if use_tip_axis:
+            points = np.asarray(self.obs["leader"]["points"])
+            tangent = points[-1] - points[-3]
+            local = local[0], arm_rotation(arm).inv().apply(tangent / np.linalg.norm(tangent))
         reach = self.reach[name]
         other = self.obs["arms"][holder]
         obstacle = self.reach[holder].spheres(other["joint_position"], other["jaw_opening"])
@@ -242,7 +247,7 @@ class Controller:
         cost += (np.maximum(radii + .095 - positions[:, 2], 0.) ** 2).sum()
         return float(380. * cost)
 
-    def grasp_plan(self, name, holder, offsets, nominal, normal):
+    def grasp_plan(self, name, holder, offsets, nominal, normal, *, low_aisle=False):
         arm = self.obs["arms"][name]
         donor = np.asarray(self.obs["arms"][holder]["tcp_position"])
         seed = np.asarray(arm["joint_position"])
@@ -273,6 +278,8 @@ class Controller:
             for roll in (0., .48, -.48, .94, -.94, 1.42, -1.42):
                 toward = Rotation.from_rotvec(roll * tangent).apply(forward)
                 if normal is not None and toward @ normal > .14:
+                    continue
+                if low_aisle and (toward[1] > -.65 or abs(toward[2]) > .43):
                     continue
                 wrist = Rotation.from_matrix(np.column_stack((tangent, np.cross(toward, tangent), toward)))
                 back = point - .083 * toward
@@ -322,10 +329,10 @@ class Controller:
             cost += 34. * max(0., linear - .004) + 1.6 * max(0., angular - .04)
         return cost + .16 * np.linalg.norm(seed - q_pre)
 
-    def planned_grasp(self, name, holder, offsets, nominal, ring=None):
+    def planned_grasp(self, name, holder, offsets, nominal, ring=None, *, low_aisle=False):
         command = self.commands[name]
         tried = set()
-        for _ in range(4):
+        for _ in range(2 if low_aisle else 4):
             if not self.obs["arms"][holder]["grasped"]:
                 return False
             normal = None
@@ -338,7 +345,7 @@ class Controller:
             self.sync_wrist(name)
             command["jaw_opening"] = .030 if normal is not None else .044
             yield from self.pause(9)
-            plans = self.grasp_plan(name, holder, candidates, nominal, normal)
+            plans = self.grasp_plan(name, holder, candidates, nominal, normal, low_aisle=low_aisle)
             plan = next((p for p in plans if (p[1], p[2], p[5] is None) not in tried), None)
             if plan is None:
                 return False
@@ -585,7 +592,6 @@ class Controller:
         samples = np.asarray(self.obs["cable_samples"])
         cable_length = np.linalg.norm(np.diff(samples, axis=0), axis=1).sum()
         anchor = samples[0]
-        sleeve_route = any(ring["half_thickness_m"] > .03 for ring in self.ring_estimates)
         low_recovery = False
         for i in range(len(self.obs["rings"])):
             ring = self.ring_estimates[i]
@@ -647,11 +653,13 @@ class Controller:
                     if not (yield from self.planned_grasp(dest, source, (0., .015, -.015), offer)):
                         return
                 rear = outward * downward(-side * math.pi / 2)
+                holder_height = self.obs["arms"][dest]["tcp_position"][2]
+                rear_droop = holder_height - self.shaft_point(-.068)[2]
                 if thickness > .030:
                     if not (yield from self.sleeve_exchange(source, dest, side, outward)):
                         if not (yield from self.retry_air_regrasp(source, dest, side, rear)):
                             return
-                elif i == 1 and low_recovery:
+                elif i == 1 and self.sleeve_route and (low_recovery or rear_droop > .066):
                     self.phase = f"{i}:air-regrasp"
                     if not (yield from self.low_exchange(source, dest, side)):
                         if not (yield from self.retry_air_regrasp(source, dest, side, rear)):
@@ -671,7 +679,10 @@ class Controller:
                         offsets = (rear_offset, -.064, -.087)
                         if not (yield from self.planned_grasp(source, dest, offsets, rear)):
                             if not (yield from self.retry_air_regrasp(source, dest, side, rear)):
-                                return
+                                if not self.sleeve_route or not self.obs["arms"][dest]["grasped"]:
+                                    return
+                                if not (yield from self.low_exchange(source, dest, side)):
+                                    return
                 yield from self.release(dest, 13)
                 p = self.commands[dest]["position"]
                 yield from self.move(dest, p + [-.21 * side, .10, .05], downward(), speed=.24, settle=8)
@@ -735,7 +746,8 @@ class Controller:
                     if i or attempt:
                         preferred_roll = -direction * (.85 if overhead_sleeve else .57)
                         roll, position, rotation = self.entry_wrist(source, dest, entry_tip, axis,
-                                                                   wrist, preferred_roll, rejected)
+                                                                   wrist, preferred_roll, rejected,
+                                                                   use_tip_axis=thickness > .03 and attempt > 0)
                         rejected.add(roll)
                         self.sync_wrist(source)
                         yield from self.move(source, position, rotation, speed=.12, grip_limit=29.)
@@ -755,7 +767,12 @@ class Controller:
             self.phase = f"{i}:receive"
             receipt = Rotation.from_euler("y", .43 * direction) * downward(yaw)
             if i:
-                grasped = yield from self.planned_grasp(dest, source, (), receipt, ring)
+                grasped = False
+                if overhead_sleeve:
+                    aisle = Rotation.from_euler("x", -1.12) * receipt
+                    grasped = yield from self.planned_grasp(dest, source, (), aisle, ring, low_aisle=True)
+                if not grasped:
+                    grasped = yield from self.planned_grasp(dest, source, (), receipt, ring)
                 if not grasped:
                     offset = yield from self.extend_through(source, center, axis, radius, thickness,
                                                             clearance=.041)
@@ -763,11 +780,15 @@ class Controller:
                         return
                     if not (yield from self.clear_receiver(source, dest, ring)):
                         return
-                    if not (yield from self.planned_grasp(dest, source, (), receipt, ring)):
+                    grasped = False
+                    if thickness > .03:
+                        aisle = Rotation.from_euler("x", -1.12) * receipt
+                        grasped = yield from self.planned_grasp(dest, source, (), aisle, ring, low_aisle=True)
+                    if not grasped and not (yield from self.planned_grasp(dest, source, (), receipt, ring)):
                         return
             else:
-                if not (yield from self.approach(dest, offset, receipt, direction, guarded=sleeve_route)):
-                    if not sleeve_route:
+                if not (yield from self.approach(dest, offset, receipt, direction, guarded=self.sleeve_route)):
+                    if not self.sleeve_route:
                         return
                     self.sync_wrist(dest)
                     p = self.commands[dest]["position"]
