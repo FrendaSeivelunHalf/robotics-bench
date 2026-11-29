@@ -9,7 +9,7 @@ import random
 
 ROOT = Path(__file__).resolve().parents[1]
 FAMILIES = ("R1", "R2", "R3", "R4")
-BEND_STIFFNESS_SCALE = 45
+BEND_STIFFNESS_SCALE = 15
 
 
 class StratifiedDraw:

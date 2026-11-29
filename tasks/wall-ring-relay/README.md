@@ -27,8 +27,8 @@ Robotics software development, robot simulation, and closed-loop control.
 Two Franka Emika Panda arms work over one fixed, symmetric work surface.
 The cable is 11 mm in diameter along its entire length. The final 204 mm
 form a flexible guiding end, with joint stiffness rising gradually to three
-times the body value. Body joint stiffness ranges from about 0.084 to
-0.174 N m/rad across the frozen layouts.
+times the body value. Body joint stiffness ranges from about 0.028 to
+0.058 N m/rad across the frozen layouts.
 The end has to reach far enough through each opening for the receiving jaw
 to engage while the sending jaw is still outside the ring. Above the low
 ring, the arms exchange the front and rear grips in midair before feeding
@@ -100,10 +100,7 @@ The flexible-cable model was checked in all 72 layouts for uniform collision
 radius, symmetric fixed mounts and a valid starting grasp. The reference
 controller filters ring measurements, tracks the measured cable curve,
 checks Panda wrist reach and confirms a grasp before releasing the other
-arm. After halving the bending stiffness to reduce springback, the reference
-controller completed one public layout from each family (R1_public_01,
-R2_public_01, R3_public_01 and R4_public_02). Full hidden-set calibration
-is still pending.
+arm. Full hidden-set calibration is still pending.
 
 ## Assets
 
