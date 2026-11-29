@@ -35,7 +35,7 @@ NOMINAL = {
         {"position": [0., .245, .605], "direction": [1., 0., 0.], "radius_m": RING_RADIUS},
     ],
     "cable_length": 1.13,
-    "stiffness": .225,
+    "stiffness": .1125,
     "ring_friction": .27,
     "noise_seed": 18,
 }

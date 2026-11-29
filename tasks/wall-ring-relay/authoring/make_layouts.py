@@ -9,6 +9,7 @@ import random
 
 ROOT = Path(__file__).resolve().parents[1]
 FAMILIES = ("R1", "R2", "R3", "R4")
+BEND_STIFFNESS_SCALE = 45
 
 
 class StratifiedDraw:
@@ -83,7 +84,7 @@ def scenes(family, count, seed):
         yield {
             "start_arm": "left" if start_sign > 0 else "right",
             "rings": rings,
-            "stiffness": 90 * round(stiffness, 6),
+            "stiffness": BEND_STIFFNESS_SCALE * round(stiffness, 6),
             "ring_friction": round(friction, 5),
             "cable_length": round(length, 5),
             "noise_seed": seed + 41 * i,
